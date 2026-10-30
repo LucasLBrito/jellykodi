@@ -177,19 +177,21 @@
 				<texture>$INFO[ListItem.Icon]</texture>
 			</control>
 			<control type="textbox">
+				<!-- alturas em linhas inteiras (font13 ~41px, font10 ~31px): antes a última
+				     linha do título e da descrição aparecia cortada pela metade -->
 				<left>124</left>
-				<top>22</top>
+				<top>8</top>
 				<width>206</width>
-				<height>72</height>
+				<height>84</height>
 				<font>font13</font>
 				<textcolor>FFFFFFFF</textcolor>
 				<label>$INFO[ListItem.Label]</label>
 			</control>
 			<control type="textbox">
 				<left>124</left>
-				<top>100</top>
+				<top>94</top>
 				<width>206</width>
-				<height>84</height>
+				<height>96</height>
 				<font>font10</font>
 				<textcolor>B3FFFFFF</textcolor>
 				<label>$INFO[ListItem.Label2]</label>

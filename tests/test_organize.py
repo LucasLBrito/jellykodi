@@ -334,3 +334,21 @@ def test_resumo_agrupa_por_serie_e_temporada(biblioteca):
         '[B]Korra  ›  Temporada 1[/B]:  2 vídeo(s)',
         '[B]Korra  ›  Temporada 2[/B]:  1 vídeo(s)',
     ]
+
+
+def test_solto_no_downloads_nao_vira_extra_da_serie_vizinha(biblioteca, criar):
+    # Episódios de uma série soltos na raiz do Downloads não fazem do Downloads a
+    # "pasta da série": um vídeo qualquer ao lado deles não pode sumir como extra.
+    criar(biblioteca['Downloads'], 'Korra.S04E01.mkv', 'Korra.S04E02.mkv',
+          'Desenho Antigo sem numero.mp4')
+    it = itens(biblioteca)['Desenho Antigo sem numero.mp4']
+    assert it.tipo != 'extra'
+    assert it.destino is not None
+
+
+@pytest.mark.parametrize('base, ano', [
+    ("Max Fleischer's Superman (1941; HD)", '1941'),
+    ('Filme Antigo (1942, restaurado)', '1942'),
+])
+def test_ano_seguido_de_pontuacao(base, ano):
+    assert O.movie_title(base)[1] == ano

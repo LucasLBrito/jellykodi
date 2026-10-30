@@ -171,7 +171,7 @@ def episode_dest(series_root, show, season, ep, ext):
 
 def movie_title(base):
     """(título, ano) de um nome de arquivo de filme; (None, None) se não der."""
-    y = re.search(r'^(.*?)[ ._(\[-]+((?:19|20)\d{2})(?:[ ._)\]-]|$)', base)
+    y = re.search(r'^(.*?)[ ._(\[-]+((?:19|20)\d{2})(?:[ ._)\],;-]|$)', base)  # "(1941; HD)" também é ano
     titulo = clean_name(y.group(1)) if y else clean_name(C.JUNK_RE.sub('', base))
     titulo = tidy_show(titulo)
     return (titulo or None), (y.group(2) if y else None)
@@ -299,6 +299,11 @@ def ledger_podar():
         feitos.pop(k, None)
     ledger_save(dados)
     return len(mortos)
+
+
+def _mesma_pasta(a, b):
+    return bool(a and b) and (os.path.normcase(os.path.abspath(tidy_path(a))) ==
+                              os.path.normcase(os.path.abspath(tidy_path(b))))
 
 
 def _aninhado(a, b):
@@ -570,9 +575,11 @@ def plan_groups(root, series_root, filmes_root, resolver=None):
     # Passada 3 — o que sobrou
     for v, base, ext, pasta in indecisos:
         titulo, ano = movie_title(base)
-        if pastas_com_episodio.get(pasta) and not ano:
+        if pastas_com_episodio.get(pasta) and not ano and not _mesma_pasta(pasta, root):
             # numa pasta que já virou série, e sem ano no nome, é extra (NCOP, PV,
             # "extras.mkv"): fica onde está. Com ano, é o filme da franquia e segue adiante.
+            # A raiz do Downloads nunca é "pasta da série": episódios soltos ali não podem
+            # fazer o vídeo vizinho, de outra coisa, sumir calado como extra.
             dono = _grupo_da_pasta(grupos, pasta)
             if dono is not None:
                 dono.itens.append(Item(v, 'extra', ext, motivo='extra da pasta'))
