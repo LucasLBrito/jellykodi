@@ -104,6 +104,13 @@ def parse_filename(base):
     a = re.search(r'^(.*?)\s-\s(\d{1,3})(?:\s|\[|v\d|$)', sem_grupo)
     if a:
         return clean_name(a.group(1)), None, int(a.group(2))
+    # Fansub antigo: 'Bakemonogatari_01_v3_[720p]', '[Grupo]_Show_12_Final_[...]'.
+    # Exige o número com 2-3 dígitos e nada depois além de versão/"Final"/[tags], para
+    # não confundir 'Toy_Story_3' ou 'Blade_Runner_2049' com episódio.
+    u = re.search(r'^(.*?[^\W\d_][^_]*)_(\d{2,3})(?:_?v\d+)?(?:_(?:final|end|fim))?_?(?:\[.*)?$',
+                  re.sub(r'^\[[^\]]*\]_*', '', base), re.I)
+    if u:
+        return clean_name(u.group(1)), None, int(u.group(2))
     return None
 
 

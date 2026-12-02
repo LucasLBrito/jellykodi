@@ -41,12 +41,23 @@ def itens(biblioteca):
     ('[SubsPlease] Frieren - 07 [1080p]', ('Frieren', None, 7)),
     ('Frieren - 07', ('Frieren', None, 7)),
     ('Frieren - 07v2', ('Frieren', None, 7)),
+    # padrao antigo de fansub: tudo separado por sublinhado
+    ('Bakemonogatari_01_v3_[1280x720][MP4_x264_ACC][347E0647]', ('Bakemonogatari', None, 1)),
+    ('Bakemonogatari_06_v2[1280x720][MP4_x264_ACC][DEE5B44D]', ('Bakemonogatari', None, 6)),
+    ('Bakemonogatari_12_Final_[1280x720][MP4_x264_ACC][0109E9F8]', ('Bakemonogatari', None, 12)),
+    ('[Grupo]_Mahou_Shoujo_Madoka_Magica_05_[720p]', ('Mahou Shoujo Madoka Magica', None, 5)),
+    ('Show_Name_108', ('Show Name', None, 108)),
 ])
 def test_parse_filename_reconhece_episodio(base, esperado):
     assert O.parse_filename(base) == esperado
 
 
-@pytest.mark.parametrize('base', ['Filme Qualquer 2019', '01', 'extras', 'Ep 03'])
+@pytest.mark.parametrize('base', [
+    'Filme Qualquer 2019', '01', 'extras', 'Ep 03',
+    # sublinhado sem cara de episodio: numero de 1 digito, ano, ou numero no meio do titulo
+    'Toy_Story_3', 'Blade_Runner_2049_[1080p]', 'Filme_Legal_2019',
+    'Oceans_11_2001_[1080p]', 'Mob_Psycho_100_Especial',
+])
 def test_parse_filename_sem_episodio_no_nome(base):
     assert O.parse_filename(base) is None
 
