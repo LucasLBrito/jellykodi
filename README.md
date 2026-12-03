@@ -69,18 +69,24 @@ Downloads\Filme.Legal.2019.1080p.mkv          →   Filmes\Filme Legal (2019)\Fi
 - Por padrão ele cria um **atalho** (*hardlink*): o download continua no `Downloads` e a
   biblioteca não ocupa nenhum byte a mais. Dá para trocar por copiar ou mover nos ajustes.
 - O que ele não entende vai para `_Nao_Identificado`, com o nome original — nunca vira um
-  "filme" errado. A tela **Organizar** mostra o que ficou para você conferir.
+  "filme" errado. **Adicionar uma pasta** mostra o que ficou para você conferir.
 - Errou? O `Desfazer organizacao.bat` desfaz a última organização.
+
+**Jeito por pasta.** Na tela inicial, em **Adicionar → Adicionar uma pasta**, escolha onde
+estão os vídeos (pode ser outro disco ou um pendrive). Para cada série ou filme aparece um
+cartão com capa e a pergunta **"Adicionar ao catálogo?"**. Se a série já existe, entram só os
+episódios novos. Reconheceu errado? **Corrigir título** — o Ark lembra a correção para os
+próximos downloads. O que você disser para deixar de fora fica em **Não adicionados**.
 
 **Jeito manual.** Copie para `C:\Kodi\Series\Nome da Série\Season 01\` ou
 `C:\Kodi\Filmes\` e escolha **Atualizar** no canto de cima.
 
 ### 3. Assistir
 
-![Fileiras da tela inicial: Adicionar e organizar, Adicionados recentemente](docs/img/fileiras.jpg)
+![Fileiras da tela inicial: Adicionar, Adicionados recentemente](docs/img/fileiras.jpg)
 
 A tela inicial tem um destaque grande e fileiras: **Continuar assistindo**, **Por tema**
-(junta séries e filmes da mesma franquia), **Adicionar e organizar**, **Adicionados
+(junta séries e filmes da mesma franquia), **Adicionar**, **Adicionados
 recentemente**, **Filmes**, **Séries** e **Suas pastas**.
 
 Durante o vídeo:
@@ -126,7 +132,7 @@ organizar:
    bagunçados. Nada sai da máquina e não custa nada.
 
 O organizador automático **nunca** vai para a internet sozinho: ele aplica só o que o nome do
-arquivo deixou claro e guarda o resto para você conferir na tela **Organizar**.
+arquivo deixou claro e guarda o resto para você conferir em **Adicionar uma pasta**.
 
 ---
 

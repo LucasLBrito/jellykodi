@@ -111,6 +111,12 @@ def parse_filename(base):
                   re.sub(r'^\[[^\]]*\]_*', '', base), re.I)
     if u:
         return clean_name(u.group(1)), None, int(u.group(2))
+    # Fansub com espaço: '[ AWH ] Bakemonogatari 02v2 [BD][35F0CABD]', '[SubsPlease] Frieren 101'.
+    # Só com [grupo] no começo, número de 2-3 dígitos no fim (antes só de versão/[tags])
+    # e sem ano fora dos colchetes — 'Oceans 11 (2001)' continua filme.
+    f = re.search(r'^\[[^\]]*\]\s*(.*?[^\W\d_].*?)\s+(\d{2,3})(?:\s?v\d+)?\s*(?:\[.*)?$', base)
+    if f and not re.search(r'(?<!\d)(?:19|20)\d\d(?!\d)', re.sub(r'\[[^\]]*\]', '', base)):
+        return clean_name(f.group(1)), None, int(f.group(2))
     return None
 
 
@@ -168,6 +174,39 @@ def existing_show_folder(series_root, show):
     except OSError:
         pass
     return show
+
+
+def continuacao(series_root, show):
+    """Se a série já está no catálogo: (nome da pasta, quantos vídeos já tem). Senão None.
+
+    É o que deixa o cartão de "Adicionar uma pasta" dizer "já tem 12, vou pôr só os
+    novos" — o destino em si já reaproveita a pasta via existing_show_folder().
+    """
+    if not series_root or not show:
+        return None
+    pasta = existing_show_folder(series_root, tidy_show(show) or show)
+    caminho = os.path.join(series_root, pasta)
+    if not os.path.isdir(caminho):
+        return None
+    return pasta, len(find_videos(caminho))
+
+
+def pasta_valida(pasta, series_root, filmes_root):
+    """None se dá para adicionar a partir desta pasta; senão o motivo, em português."""
+    pasta = tidy_path(pasta)
+    if not pasta or not os.path.isdir(pasta):
+        return 'Essa pasta não existe (ou o disco foi desconectado).'
+    alvo = os.path.normcase(os.path.abspath(pasta)) + os.sep
+    for raiz in (series_root, filmes_root):
+        if not raiz:
+            continue
+        r = os.path.normcase(os.path.abspath(tidy_path(raiz))) + os.sep
+        if alvo.startswith(r):
+            return 'Essa pasta já é da biblioteca do Ark.'
+        if r.startswith(alvo):
+            return ('A biblioteca do Ark fica dentro dela. Escolha a pasta onde estão '
+                    'os vídeos novos, não uma pasta que contém o catálogo.')
+    return None
 
 
 def episode_dest(series_root, show, season, ep, ext):
@@ -290,6 +329,134 @@ def ledger_esquecer(chaves):
     ledger_save(dados)
 
 
+def apelido_gravar(titulo_bruto, titulo, ano=None, tipo=None):
+    """A pessoa corrigiu o título: 'Bakemonogatari' passa a ser 'Monogatari' daqui em diante.
+
+    Fica no organizados.json, então vale também para o organizador automático (que não
+    pesquisa na internet) — os próximos episódios caem na pasta certa sozinhos.
+    """
+    chave = norm(titulo_bruto or '')
+    if not chave or not titulo:
+        return
+    dados = ledger_load()
+    dados.setdefault('apelidos', {})[chave] = {'titulo': titulo, 'ano': ano, 'tipo': tipo}
+    ledger_save(dados)
+
+
+def _aplicar_apelido(g, apelidos):
+    """True se o grupo tinha título corrigido à mão (aí não se pesquisa de novo)."""
+    if g.desconhecido:
+        return False
+    a = apelidos.get(norm(g.titulo_bruto))
+    if not a or not a.get('titulo'):
+        return False
+    g.titulo = a['titulo']
+    g.ano = a.get('ano') or g.ano
+    g.fonte = 'manual'
+    if a.get('tipo') in ('serie', 'filme'):
+        definir_tipo(g, a['tipo'])
+    g.confianca = 1.0
+    return True
+
+
+def juntar_mesma_pasta(g, grupos, raiz_geral=None):
+    """Corrigiu um vídeo: os outros "não reconhecidos" da mesma pasta vão junto.
+
+    Só pastas próprias (a da série); o Downloads solto (`raiz_geral`) mistura coisas
+    diferentes e fica de fora. Grupos já reconhecidos também: eles têm nome próprio.
+    Devolve os grupos esvaziados, para a tela tirá-los da lista.
+    """
+    fora = os.path.normcase(os.path.abspath(raiz_geral)) if raiz_geral else None
+    minhas = {os.path.normcase(os.path.abspath(p)) for p in g.pastas} - {fora}
+    juntados = []
+    for o in grupos:
+        if o is g or o.tipo != 'desconhecido' or o.pular or not o.itens:
+            continue
+        if minhas & {os.path.normcase(os.path.abspath(p)) for p in o.pastas}:
+            g.itens.extend(o.itens)
+            g.pastas |= o.pastas
+            o.itens = []
+            juntados.append(o)
+    return juntados
+
+
+OCUPADO = 'ark_ocupado'   # propriedade da tela inicial: alguém está numa tela de organizar
+
+
+def deve_organizar_sozinho(tocando, varrendo, ocupado):
+    """O organizador automático só mexe quando ninguém está usando o Ark para isso.
+
+    `ocupado` = a pessoa está na tela Organizar ou em Adicionar uma pasta; se o serviço
+    organizasse ao mesmo tempo, os dois poderiam mover os mesmos arquivos.
+    """
+    return not (tocando or varrendo or ocupado)
+
+
+def ledger_dispensar(origens):
+    """Lembra que a pessoa disse "Não adicionar": o planejador não oferece mais.
+
+    Mesma chave do `feitos` (nome + tamanho): se o arquivo for baixado de novo e mudar,
+    ele volta a aparecer. Nada é apagado nem movido.
+    """
+    if not origens:
+        return
+    dados = ledger_load()
+    dispensados = dados.setdefault('dispensados', {})
+    agora = int(time.time())
+    for src in origens:
+        dispensados[ledger_chave(src)] = {'src': src, 'quando': agora}
+    ledger_save(dados)
+
+
+def ledger_dispensados():
+    """{chave: {'src', 'quando'}} do que foi dispensado."""
+    return dict(ledger_load().get('dispensados', {}))
+
+
+def ledger_esquecer_dispensa(chaves):
+    """Traz de volta: o arquivo volta a ser oferecido."""
+    if not chaves:
+        return
+    dados = ledger_load()
+    dispensados = dados.get('dispensados', {})
+    for ch in chaves:
+        dispensados.pop(ch, None)
+    ledger_save(dados)
+
+
+def _chaves_dos_videos(pasta):
+    """Chave (nome + tamanho) de cada vídeo que está nesta pasta agora.
+
+    Olha o disco, não o caminho guardado: a pessoa pode ter movido a pasta (ex.:
+    Downloads/bakimonogatari → Downloads/monogatari_series/bakimonogatari).
+    """
+    pasta = tidy_path(pasta)
+    if not pasta or not os.path.isdir(pasta):
+        return []
+    return [ledger_chave(v) for v in find_videos(pasta)]
+
+
+def dispensados_chaves_em(pasta):
+    """Chaves dos dispensados que estão dentro desta pasta."""
+    dispensados = ledger_dispensados()
+    return [ch for ch in _chaves_dos_videos(pasta) if ch in dispensados]
+
+
+def situacao_da_pasta(pasta):
+    """Quantos vídeos, quantos já organizados e quantos deixados de fora (para as mensagens)."""
+    dados = ledger_load()
+    feitos, dispensados = dados.get('feitos', {}), dados.get('dispensados', {})
+    chaves = _chaves_dos_videos(pasta)
+    return {'videos': len(chaves),
+            'organizados': len([c for c in chaves if c in feitos]),
+            'dispensados': len([c for c in chaves if c in dispensados])}
+
+
+def dispensados_em(pasta):
+    """Quantos dispensados ainda estão dentro desta pasta (para explicar um "não achei")."""
+    return len(dispensados_chaves_em(pasta))
+
+
 def ledger_podar():
     """Remove só o que não existe mais na origem.
 
@@ -298,14 +465,17 @@ def ledger_podar():
     ressuscitaria esse caso.
     """
     dados = ledger_load()
-    feitos = dados.get('feitos', {})
-    mortos = [k for k, v in feitos.items() if not os.path.exists(v.get('src', ''))]
+    mortos = 0
+    for secao in ('feitos', 'dispensados'):
+        tabela = dados.get(secao, {})
+        sumiram = [k for k, v in tabela.items() if not os.path.exists(v.get('src', ''))]
+        for k in sumiram:
+            tabela.pop(k, None)
+        mortos += len(sumiram)
     if not mortos:
         return 0
-    for k in mortos:
-        feitos.pop(k, None)
     ledger_save(dados)
-    return len(mortos)
+    return mortos
 
 
 def _mesma_pasta(a, b):
@@ -334,6 +504,7 @@ PESO_MOTIVO = {
     'pesquisa': 0.85,
     'extra da pasta': 1.0,
     'sem pista': 0.0,
+    'manual': 1.0,
 }
 
 
@@ -519,6 +690,10 @@ def plan_groups(root, series_root, filmes_root, resolver=None):
             return []
 
     videos = find_videos(root)
+    dispensados = ledger_load().get('dispensados', {})
+    if dispensados:
+        # "Não adicionar" vale também para o organizador automático e a tela Organizar
+        videos = [v for v in videos if ledger_chave(v) not in dispensados]
     if not videos:
         return []
 
@@ -607,10 +782,14 @@ def plan_groups(root, series_root, filmes_root, resolver=None):
 
     ordenados = sorted(grupos.values(), key=lambda g: C.natural_key(g.titulo_bruto))
     vistos = set()
-    feitos = ledger_load().get('feitos', {})
+    dados = ledger_load()
+    feitos = dados.get('feitos', {})
+    apelidos = dados.get('apelidos', {})
     for g in ordenados:
         _tipo_e_confianca(g)
-        if resolver is not None:
+        if _aplicar_apelido(g, apelidos):
+            pass                       # corrigido à mão antes: vale mais que a pesquisa
+        elif resolver is not None:
             _aplicar_pesquisa(g, resolver)
         _destinos(g, series_root, filmes_root, vistos, feitos)
     return [g for g in ordenados if g.itens]
@@ -626,6 +805,45 @@ def aplicar_achado(grupo, achado, series_root=None, filmes_root=None):
     if series_root or filmes_root:
         _tipo_e_confianca(grupo)
         _destinos(grupo, series_root, filmes_root, set())
+    return grupo
+
+
+def _numero_no_nome(nome):
+    """Último número solto do nome ('cap 5', 'Parte 2', 'faixa_3'), sem ano nem resolução."""
+    base = os.path.splitext(nome)[0]
+    base = re.sub(r'\[[^\]]*\]|\([^)]*\)', ' ', base)
+    nums = [int(n) for n in re.findall(r'(?<![\dx])(\d{1,3})(?![\dp])', base, re.I)]
+    return nums[-1] if nums else None
+
+
+def definir_tipo(grupo, tipo):
+    """A pessoa disse o que é ('serie' ou 'filme'): os vídeos sem tipo passam a ter um.
+
+    Episódio precisa de número. Vale o número do nome do arquivo; sem número (ou repetido),
+    o próximo livre, na ordem natural dos nomes. Os novos nomes aparecem em Ver arquivos.
+    """
+    soltos = sorted((i for i in grupo.itens if i.tipo == 'desconhecido'),
+                    key=lambda i: C.natural_key(i.nome))
+    if tipo == 'filme':
+        for it in soltos:
+            it.tipo, it.motivo = 'filme', 'manual'
+    elif tipo == 'serie':
+        usados = {(i.temporada or 1, i.episodio) for i in grupo.itens if i.tipo == 'episodio'}
+        sem_numero = []
+        for it in soltos:
+            n = _numero_no_nome(it.nome)
+            if n and (1, n) not in usados:
+                it.tipo, it.temporada, it.episodio, it.motivo = 'episodio', 1, n, 'manual'
+                usados.add((1, n))
+            else:
+                sem_numero.append(it)
+        proximo = 1
+        for it in sem_numero:
+            while (1, proximo) in usados:
+                proximo += 1
+            it.tipo, it.temporada, it.episodio, it.motivo = 'episodio', 1, proximo, 'manual'
+            usados.add((1, proximo))
+    _tipo_e_confianca(grupo)
     return grupo
 
 

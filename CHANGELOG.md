@@ -1,5 +1,34 @@
 # Histórico de versões
 
+## Próxima versão
+
+**Adicionar uma pasta.** Na tela inicial, escolha uma pasta qualquer (Downloads, outro disco,
+pendrive). O Ark mostra um cartão por série ou filme, com capa e sinopse, e pergunta
+**"Adicionar ao catálogo?"**. No fim, um Confirmar só. Vale o jeito de transferir dos ajustes
+(atalho por padrão).
+- **Série que já existe:** o cartão pergunta *"Adicionar à série X, que já existe?"* e entram
+  só os episódios novos, na mesma pasta (nada é duplicado).
+- **Não adicionar** não apaga nada: o Ark só lembra e não pergunta de novo. O card
+  **Não adicionados** traz de volta. Escolher a mesma pasta outra vez oferece **Ver de novo**,
+  mesmo que a pasta tenha mudado de lugar.
+- **Corrigir título** agora funciona com o que não foi reconhecido: vira série (com número de
+  episódio) ou filme, pergunta "série ou filme?" quando ninguém sabe, leva junto os outros
+  vídeos da mesma pasta e **lembra a correção** para os próximos downloads — inclusive no
+  organizador automático.
+- Avisa quando os vídeos da pasta **já foram organizados**.
+
+**Organizador**
+- Reconhece fansub com espaço (`[ AWH ] Bakemonogatari 02v2 [BD][35F0CABD]`) e com
+  sublinhado (`Bakemonogatari_01_v3_[...]`), sem confundir `Oceans 11 (2001)` ou
+  `Blade Runner 2049`.
+- O organizador automático espera enquanto você está adicionando (os dois nunca mexem nos
+  mesmos arquivos ao mesmo tempo).
+
+**Tela inicial mais simples:** a fileira agora se chama **Adicionar** e tem só *Adicionar uma
+pasta* e *Não adicionados*. Os outros cards (Organizar Downloads, Escolher pastas, Abrir
+pasta Séries/Filmes, Atualizar capas, Não identificados, Capas que faltam, Testar modelo local,
+Como adicionar) saíram da tela; o **Atualizar** do topo continua.
+
 ## 1.9.2
 
 **Tela inicial**

@@ -23,7 +23,7 @@ Copiar as pastas do addon/skin por cima das instaladas e reiniciar o Kodi (ou `R
 ## Skin (derivada da Estuary)
 - `colors/defaults.xml`: paleta Netflix (foco FFE50914, fundo FF141414).
 - `xml/Home.xml`: menu topo 9000 (Início, Séries, Filmes, Pastas, Pesquisar); menu direita 9100 (Atualizar, Monitor, Otimizar, Config, Desligar); hero 301 Assistir / 302 Mais informações; grouplist 500 de fileiras:
-  5100 Continuar assistindo · 5150 Por tema · 5050 "Adicionar e organizar" (itens estáticos → `RunPlugin(plugin://plugin.video.ark/?action=organize|open_folder&which=series|filmes|update|help)`) · 5200 Recentes · 5300 Filmes · 5400 Séries · 5500 Suas pastas.
+  5100 Continuar assistindo · 5150 Por tema · 5050 "Adicionar" (2 itens estáticos → `RunPlugin(plugin://plugin.video.ark/?action=add_folder|dispensados)`; as outras ações ficaram só como rotas) · 5200 Recentes · 5300 Filmes · 5400 Séries · 5500 Suas pastas.
 - `xml/Includes_Ark.xml`: variáveis JKHero* (por `Window(home).Property(jk_hero)`), includes JKCard, JKToolCard, JKRow.
 - Monitor ultrawide 21:9 (2560 de largura): usar âncoras `left/right/bottom`, nunca largura fixa 1920.
 - Ícones em `media/jk/` (PNG 256x256 RGBA: ic_organize, ic_series, ic_filmes, ic_refresh, ic_help).

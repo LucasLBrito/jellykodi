@@ -363,3 +363,186 @@ def test_solto_no_downloads_nao_vira_extra_da_serie_vizinha(biblioteca, criar):
 ])
 def test_ano_seguido_de_pontuacao(base, ano):
     assert O.movie_title(base)[1] == ano
+
+
+# ---------------------------------------------------------------- adicionar uma pasta
+def test_pasta_valida_aceita_pasta_qualquer(biblioteca, tmp_path):
+    outra = tmp_path / 'Pendrive' / 'Animes'
+    outra.mkdir(parents=True)
+    assert O.pasta_valida(str(outra), str(biblioteca['Series']), str(biblioteca['Filmes'])) is None
+
+
+def test_pasta_valida_aceita_o_downloads(biblioteca):
+    assert O.pasta_valida(str(biblioteca['Downloads']), str(biblioteca['Series']),
+                          str(biblioteca['Filmes'])) is None
+
+
+@pytest.mark.parametrize('rel', ['Series', 'Series/Korra', 'Filmes/Algum Filme (2020)'])
+def test_pasta_valida_recusa_pasta_da_biblioteca(biblioteca, rel):
+    raiz = biblioteca['Series'].parent
+    pasta = raiz.joinpath(*rel.split('/'))
+    pasta.mkdir(parents=True, exist_ok=True)
+    motivo = O.pasta_valida(str(pasta), str(biblioteca['Series']), str(biblioteca['Filmes']))
+    assert motivo and 'já é da biblioteca' in motivo
+
+
+def test_pasta_valida_recusa_pasta_que_contem_a_biblioteca(biblioteca):
+    # escolher C:\Kodi (ou o disco inteiro) organizaria a própria biblioteca
+    raiz = biblioteca['Series'].parent
+    motivo = O.pasta_valida(str(raiz), str(biblioteca['Series']), str(biblioteca['Filmes']))
+    assert motivo and 'dentro dela' in motivo
+
+
+def test_pasta_valida_recusa_pasta_que_sumiu(biblioteca, tmp_path):
+    motivo = O.pasta_valida(str(tmp_path / 'nao-existe'), str(biblioteca['Series']),
+                            str(biblioteca['Filmes']))
+    assert motivo and 'não existe' in motivo
+
+
+def test_pasta_valida_recusa_vazio(biblioteca):
+    assert O.pasta_valida('', str(biblioteca['Series']), str(biblioteca['Filmes']))
+
+
+def test_plano_de_pasta_escolhida_fora_do_downloads(biblioteca, criar, tmp_path):
+    # a pasta escolhida vira a raiz: o nome dela diz a série quando o arquivo não diz
+    pendrive = tmp_path / 'Pendrive'
+    criar(pendrive, 'Naruto/01.mkv', 'Naruto/02.mkv')
+    grupos = O.plan_groups(str(pendrive), str(biblioteca['Series']), str(biblioteca['Filmes']))
+    destinos = sorted(os.path.basename(it.destino) for g in grupos for it in g.itens)
+    assert destinos == ['Naruto S01E01.mkv', 'Naruto S01E02.mkv']
+
+
+def test_serie_que_ja_existe_recebe_so_a_continuacao(biblioteca, criar, tmp_path):
+    # Korra já tem o episódio 1 no catálogo; a pasta nova traz o 1 e o 2: só o 2 entra,
+    # e na mesma pasta da série (mesmo com maiúscula/acento diferentes no nome)
+    criar(biblioteca['Series'], 'A Lenda de Korra/Season 01/A Lenda de Korra S01E01.mkv')
+    pendrive = tmp_path / 'Pendrive'
+    criar(pendrive, 'a.lenda.de.korra.S01E01.mkv', 'a.lenda.de.korra.S01E02.mkv')
+    grupos = O.plan_groups(str(pendrive), str(biblioteca['Series']), str(biblioteca['Filmes']))
+    vai = [it.destino for g in grupos for it in g.itens if it.destino]
+    assert len(vai) == 1
+    assert vai[0].endswith(os.path.join('A Lenda de Korra', 'Season 01',
+                                        'A Lenda de Korra S01E02.mkv'))
+    assert O.continuacao(str(biblioteca['Series']), 'a lenda de korra') == ('A Lenda de Korra', 1)
+
+
+def test_continuacao_de_serie_nova_e_none(biblioteca):
+    assert O.continuacao(str(biblioteca['Series']), 'Frieren') is None
+
+
+# ---------------------------------------------------------------- não adicionar (dispensados)
+def _plano_nomes(pasta, biblioteca):
+    grupos = O.plan_groups(str(pasta), str(biblioteca['Series']), str(biblioteca['Filmes']))
+    return sorted(it.nome for g in grupos for it in g.itens)
+
+
+def test_dispensado_nao_volta_no_plano(biblioteca, criar):
+    a, b = criar(biblioteca['Downloads'], 'Korra.S01E01.mkv', 'feature-floors.mp4')
+    O.ledger_dispensar([str(b)])
+    assert _plano_nomes(biblioteca['Downloads'], biblioteca) == ['Korra.S01E01.mkv']
+
+
+def test_dispensado_que_mudou_de_tamanho_volta(biblioteca, criar):
+    (v,) = criar(biblioteca['Downloads'], 'feature-floors.mp4')
+    O.ledger_dispensar([str(v)])
+    v.write_bytes(b'baixado de novo, outro arquivo')
+    assert _plano_nomes(biblioteca['Downloads'], biblioteca) == ['feature-floors.mp4']
+
+
+def test_trazer_dispensado_de_volta(biblioteca, criar):
+    (v,) = criar(biblioteca['Downloads'], 'feature-floors.mp4')
+    O.ledger_dispensar([str(v)])
+    lista = O.ledger_dispensados()
+    assert [d['src'] for d in lista.values()] == [str(v)]
+    O.ledger_esquecer_dispensa(list(lista))
+    assert O.ledger_dispensados() == {}
+    assert _plano_nomes(biblioteca['Downloads'], biblioteca) == ['feature-floors.mp4']
+
+
+def test_livro_razao_antigo_sem_dispensados_continua_funcionando(biblioteca, criar):
+    (v,) = criar(biblioteca['Downloads'], 'Korra.S01E01.mkv')
+    with open(O.LEDGER_FILE, 'w', encoding='utf-8') as fh:
+        fh.write('{"feitos": {}}')
+    assert O.ledger_dispensados() == {}
+    assert _plano_nomes(biblioteca['Downloads'], biblioteca) == ['Korra.S01E01.mkv']
+    O.ledger_dispensar([str(v)])
+    assert 'feitos' in O.ledger_load()
+
+
+def test_podar_tira_dispensado_que_sumiu(biblioteca, criar):
+    (v,) = criar(biblioteca['Downloads'], 'feature-floors.mp4')
+    O.ledger_dispensar([str(v)])
+    v.unlink()
+    O.ledger_podar()
+    assert O.ledger_dispensados() == {}
+
+
+def test_quantos_dispensados_na_pasta(biblioteca, criar, tmp_path):
+    a, b = criar(biblioteca['Downloads'], 'x/feature-floors.mp4', 'y/outro.mp4')
+    O.ledger_dispensar([str(a)])
+    assert O.dispensados_em(str(biblioteca['Downloads'])) == 1
+    assert O.dispensados_em(str(biblioteca['Downloads'] / 'y')) == 0
+
+
+# --- trava: o organizador automático espera enquanto a pessoa está numa tela de organizar
+def test_organiza_sozinho_so_quando_ninguem_esta_mexendo():
+    assert O.deve_organizar_sozinho(tocando=False, varrendo=False, ocupado=False)
+
+
+def test_nao_organiza_sozinho_tocando_varrendo_ou_com_tela_aberta():
+    assert not O.deve_organizar_sozinho(tocando=True, varrendo=False, ocupado=False)
+    assert not O.deve_organizar_sozinho(tocando=False, varrendo=True, ocupado=False)
+    assert not O.deve_organizar_sozinho(tocando=False, varrendo=False, ocupado=True)
+
+
+# --- fansub com espaço: '[ AWH ] Bakemonogatari 02v2 [BD][35F0CABD]'
+@pytest.mark.parametrize('nome, esperado', [
+    ('[ AWH ] Bakemonogatari 02v2 [BD][35F0CABD]', ('Bakemonogatari', None, 2)),
+    ('[ AWH ] Bakemonogatari 15 [BD][E14E60A3]', ('Bakemonogatari', None, 15)),
+    ('[Grupo] Mob Psycho 100 12 [1080p]', ('Mob Psycho 100', None, 12)),
+    ('[SubsPlease] Frieren 101', ('Frieren', None, 101)),
+])
+def test_fansub_com_espaco_antes_do_numero(nome, esperado):
+    assert O.parse_filename(nome) == esperado
+
+
+@pytest.mark.parametrize('nome', [
+    'Oceans 11 [1080p]',                       # sem [grupo] no começo: não é fansub
+    '[YTS] Oceans 11 (2001) [1080p]',          # tem ano: é filme
+    '[Grupo] Blade Runner 2049 [1080p]',       # 4 dígitos
+    '[Grupo] Toy Story 3 [1080p]',             # 1 dígito
+])
+def test_fansub_com_espaco_nao_confunde_filme(nome):
+    r = O.parse_filename(nome)
+    assert r is None or r[2] not in (11, 2049, 3)
+
+
+def test_dispensados_chaves_em_traz_de_volta_so_os_da_pasta(biblioteca, criar):
+    a, b = criar(biblioteca['Downloads'], 'Serie A/A S01E01.mkv', 'Outra/B S01E01.mkv')
+    O.ledger_dispensar([str(a), str(b)])
+    chaves = O.dispensados_chaves_em(str(biblioteca['Downloads'] / 'Serie A'))
+    assert chaves == [O.ledger_chave(str(a))]
+    O.ledger_esquecer_dispensa(chaves)
+    assert O.dispensados_em(str(biblioteca['Downloads'] / 'Serie A')) == 0
+    assert O.dispensados_em(str(biblioteca['Downloads'] / 'Outra')) == 1
+
+
+def test_dispensado_continua_reconhecido_depois_de_mover_a_pasta(biblioteca, criar):
+    (a,) = criar(biblioteca['Downloads'], 'velha/A S01E01.mkv')
+    O.ledger_dispensar([str(a)])
+    nova = biblioteca['Downloads'] / 'series' / 'velha'
+    nova.parent.mkdir()
+    os.rename(str(a.parent), str(nova))
+    assert O.dispensados_em(str(biblioteca['Downloads'] / 'series')) == 1
+    assert O.dispensados_chaves_em(str(nova)) == [O.ledger_chave(str(nova / 'A S01E01.mkv'))]
+
+
+def test_situacao_da_pasta(biblioteca, criar):
+    a, b, c = criar(biblioteca['Downloads'], 'P/A S01E01.mkv', 'P/A S01E02.mkv',
+                    'P/A S01E03.mkv')
+    dados = O.ledger_load()
+    dados.setdefault('feitos', {})[O.ledger_chave(str(a))] = {'src': str(a), 'dst': 'x'}
+    O.ledger_save(dados)
+    O.ledger_dispensar([str(b)])
+    s = O.situacao_da_pasta(str(biblioteca['Downloads'] / 'P'))
+    assert s == {'videos': 3, 'organizados': 1, 'dispensados': 1}

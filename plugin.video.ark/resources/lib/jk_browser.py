@@ -278,7 +278,8 @@ class Organizador(xbmcgui.WindowXMLDialog):
             return
         opcoes = ['Corrigir o título', 'Buscar na web',
                   'Incluir este' if g.pular else 'Pular este',
-                  'Ver os arquivos deste grupo']
+                  'Ver os arquivos deste grupo',
+                  'Não perguntar mais sobre este']
         escolha = xbmcgui.Dialog().select(g.titulo, opcoes)
         if escolha == 0:
             self._corrigir()
@@ -288,6 +289,18 @@ class Organizador(xbmcgui.WindowXMLDialog):
             self._pular()
         elif escolha == 3:
             self._ver_arquivos(g)
+        elif escolha == 4:
+            self._dispensar(g)
+
+    def _dispensar(self, g):
+        """Lembra o "não" e tira da lista; volta pelo card Não adicionados."""
+        O.ledger_dispensar([it.origem for it in g.itens])
+        self.grupos = [x for x in self.grupos if x is not g]
+        if not self.grupos:
+            self.resultado = None
+            self.close()
+            return
+        self._pintar()
 
     def _ver_arquivos(self, g):
         linhas = []
@@ -329,48 +342,85 @@ class Organizador(xbmcgui.WindowXMLDialog):
             self._aplicar_titulo(g, g.titulo, achado)
 
     def _escolher(self, termo, g):
-        """Pergunta ao AniList/TMDB e deixa o usuário escolher. None = usa o que digitou."""
-        if not C.setting_bool('lookup_online', True):
-            return None
-        barra = xbmcgui.DialogProgressBG()
-        try:
-            barra.create('Ark', 'Procurando "%s"...' % termo)
-            achados = L.candidatos(termo, g.tipo if g.tipo in ('serie', 'filme') else None)
-        except Exception as exc:
-            C.log('busca manual falhou: %s' % exc, xbmc.LOGWARNING)
-            achados = []
-        finally:
-            try:
-                barra.close()
-            except Exception:
-                pass
-        if not achados:
-            xbmcgui.Dialog().notification('Ark', 'Não achei nada para "%s"' % termo)
-            return None
-        tipos = {'serie': 'série', 'filme': 'filme', 'extra': 'especial'}
-        opcoes = ['%s%s — %s (%d%%)' % (c['titulo'],
-                                        ' (%s)' % c['ano'] if c.get('ano') else '',
-                                        tipos.get(c.get('tipo'), '?'),
-                                        round(c.get('confianca', 0) * 100))
-                  for c in achados[:10]]
-        opcoes.append('Usar exatamente o que eu digitei')
-        escolha = xbmcgui.Dialog().select('Qual destes?', opcoes)
-        if escolha < 0 or escolha >= len(achados[:10]):
-            return None
-        return achados[escolha]
+        return escolher_titulo(termo, g)
 
     def _aplicar_titulo(self, g, digitado, achado):
-        g.titulo = (achado or {}).get('titulo') or digitado
-        g.ano = (achado or {}).get('ano') or g.ano
-        g.fonte = 'manual' if not achado else achado.get('fonte', 'manual')
-        g.confianca = 1.0
-        if achado:
-            g.meta = achado
-            tipo = achado.get('tipo')
-            if tipo in ('serie', 'filme'):
-                for it in g.itens:
-                    if it.tipo == 'desconhecido':
-                        it.tipo, it.motivo = tipo, 'pesquisa'
-        L.esquecer(g)
-        O.recalcular(g, self.series_root, self.filmes_root)
+        tipo = perguntar_tipo(g, achado)
+        if tipo is False:
+            return
+        juntados = O.juntar_mesma_pasta(g, self.grupos, O.watch_root())
+        self.grupos = [x for x in self.grupos if x not in juntados]
+        aplicar_titulo(g, digitado, achado, self.series_root, self.filmes_root, tipo=tipo)
         self._pintar()
+
+
+# ---------------------------------------------------------------- comum à tela e ao cartão
+def escolher_titulo(termo, g):
+    """Pergunta ao AniList/TMDB e deixa o usuário escolher. None = usa o que digitou."""
+    if not C.setting_bool('lookup_online', True):
+        return None
+    barra = xbmcgui.DialogProgressBG()
+    try:
+        barra.create('Ark', 'Procurando "%s"...' % termo)
+        achados = L.candidatos(termo, g.tipo if g.tipo in ('serie', 'filme') else None)
+    except Exception as exc:
+        C.log('busca manual falhou: %s' % exc, xbmc.LOGWARNING)
+        achados = []
+    finally:
+        try:
+            barra.close()
+        except Exception:
+            pass
+    if not achados:
+        xbmcgui.Dialog().notification('Ark', 'Não achei nada para "%s"' % termo)
+        return None
+    tipos = {'serie': 'série', 'filme': 'filme', 'extra': 'especial'}
+    opcoes = ['%s%s — %s (%d%%)' % (c['titulo'],
+                                    ' (%s)' % c['ano'] if c.get('ano') else '',
+                                    tipos.get(c.get('tipo'), '?'),
+                                    round(c.get('confianca', 0) * 100))
+              for c in achados[:10]]
+    opcoes.append('Usar exatamente o que eu digitei')
+    escolha = xbmcgui.Dialog().select('Qual destes?', opcoes)
+    if escolha < 0 or escolha >= len(achados[:10]):
+        return None
+    return achados[escolha]
+
+
+def precisa_perguntar_tipo(g, achado):
+    """Ninguém disse se é série ou filme: nem o arquivo, nem a busca."""
+    return g.tipo == 'desconhecido' and (achado or {}).get('tipo') not in ('serie', 'filme')
+
+
+def perguntar_tipo(g, achado):
+    """'serie' | 'filme' | None (não precisa perguntar) | False (a pessoa cancelou)."""
+    if not precisa_perguntar_tipo(g, achado):
+        return None
+    escolha = xbmcgui.Dialog().select('"%s" é série ou filme?' % ((achado or {}).get('titulo')
+                                                               or g.titulo),
+                                      ['Série', 'Filme'])
+    if escolha < 0:
+        return False
+    return ('serie', 'filme')[escolha]
+
+
+def aplicar_titulo(g, digitado, achado, series_root, filmes_root, tipo=None):
+    """Grava o título escolhido no grupo e refaz os destinos (tela Organizar e cartão).
+
+    `tipo` ('serie'/'filme') vale quando a pessoa usou o que digitou e disse o que é;
+    senão vale o tipo que a busca achou. Sem isso, um grupo "Não reconhecido" continuaria
+    sem destino depois de corrigido.
+    """
+    g.titulo = (achado or {}).get('titulo') or digitado
+    g.ano = (achado or {}).get('ano') or g.ano
+    g.fonte = 'manual' if not achado else achado.get('fonte', 'manual')
+    # sem achado, a capa e a sinopse antigas eram do palpite errado: some com elas
+    g.meta = achado or {}
+    tipo = tipo or (achado or {}).get('tipo')
+    if tipo in ('serie', 'filme'):
+        O.definir_tipo(g, tipo)
+    L.esquecer(g)
+    O.recalcular(g, series_root, filmes_root)
+    g.confianca = 1.0                  # a pessoa conferiu: recalcular não pode rebaixar
+    if g.tipo in ('serie', 'filme', 'misto'):
+        O.apelido_gravar(g.titulo_bruto, g.titulo, g.ano, 'filme' if g.tipo == 'filme' else 'serie')

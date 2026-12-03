@@ -575,10 +575,10 @@ def _move_videos(origem, destino):
     return movidos
 
 
-def _pick(titulo, atual):
+def _pick(titulo, atual, aceita_a_mesma=False):
     escolha = xbmcgui.Dialog().browse(0, titulo, 'files', '', False, True, _tidy(atual) + _sep(atual or 'C:\\'))
     escolha = _tidy(escolha)
-    if not escolha or escolha == _tidy(atual):
+    if not escolha or (escolha == _tidy(atual) and not aceita_a_mesma):
         return None
     if 'onedrive' in escolha.lower():
         if not xbmcgui.Dialog().yesno('Cuidado com o OneDrive',
@@ -748,9 +748,11 @@ def _identificar(grupos, series_root, filmes_root, barra, usar_llm):
             O.aplicar_achado(g, achado, series_root, filmes_root)
 
 
-def _montar_grupos(series_root, filmes_root):
-    """Monta o plano com tela de carregamento. None = deu erro e já avisei."""
-    downloads = _downloads_root()
+def _montar_grupos(series_root, filmes_root, pasta=None):
+    """Monta o plano com tela de carregamento. None = deu erro e já avisei.
+
+    `pasta` é a raiz a olhar; sem ela, a pasta de downloads vigiada."""
+    downloads = pasta or _downloads_root()
     barra = xbmcgui.DialogProgress()
     barra.create('Ark', 'Procurando vídeos em %s[CR]'
                         'Em pasta grande isso pode levar um tempinho.' % downloads)
@@ -823,6 +825,20 @@ def _aplicar_grupos(grupos, series_root, filmes_root):
     C.bump_widgets()
 
 
+def _com_trava(funcao):
+    """Enquanto a tela roda, o organizador automático do serviço espera (ver service.py)."""
+    def rodar(*args, **kwargs):
+        C.HOME.setProperty(O.OCUPADO, '1')
+        try:
+            return funcao(*args, **kwargs)
+        finally:
+            C.HOME.clearProperty(O.OCUPADO)
+    rodar.__name__ = funcao.__name__
+    rodar.__doc__ = funcao.__doc__
+    return rodar
+
+
+@_com_trava
 def organize_downloads():
     series_root, filmes_root = _roots()
     if not series_root and not filmes_root:
@@ -851,6 +867,120 @@ def organize_downloads():
 
     _aplicar_grupos(grupos, series_root, filmes_root)
     _tidy_once()
+
+
+@_com_trava
+def add_folder():
+    """Adicionar uma pasta: escolhe, mostra um cartão por série/filme, adiciona o aceito."""
+    series_root, filmes_root = _roots()
+    if not series_root and not filmes_root:
+        xbmcgui.Dialog().ok('Ark', 'Não achei as pastas Séries/Filmes cadastradas no Kodi.')
+        return
+    series_root, filmes_root = _tidy(series_root), _tidy(filmes_root)
+
+    # começa no Downloads, que é onde quase sempre está; Voltar sobe para os discos
+    pasta = _pick('Escolha a pasta com os vídeos', _downloads_root(), aceita_a_mesma=True)
+    if not pasta:
+        return
+    motivo = O.pasta_valida(pasta, series_root, filmes_root)
+    if motivo:
+        xbmcgui.Dialog().ok('Ark', motivo)
+        return
+
+    grupos = _montar_grupos(series_root, filmes_root, pasta=pasta)
+    if grupos is None:
+        return
+    if not O.situacao_da_pasta(pasta)['videos']:
+        xbmcgui.Dialog().ok('Ark', 'Não achei vídeos nessa pasta.')
+        return
+    if not O.planos(grupos):
+        grupos = _rever_dispensados(pasta, series_root, filmes_root)
+        if not grupos:
+            return
+
+    from resources.lib import jk_adicionar as A
+    fila = A.Cartao.abrir(grupos, series_root, filmes_root)
+    if fila is None:
+        return                         # cancelou no primeiro cartão: nada muda
+    if not fila.aceitos():
+        _lembrar_dispensados(fila)
+        xbmcgui.Dialog().notification('Ark', 'Nada adicionado', time=3000, sound=False)
+        return
+    if not xbmcgui.Dialog().yesno('Adicionar ao catálogo',
+                                  '%s.[CR][CR]%s' % (fila.resumo().capitalize(),
+                                                     '[CR]'.join(
+                                                         '• %s' % g.titulo
+                                                         for g in fila.aceitos()[:4])),
+                                  yeslabel='Confirmar', nolabel='Cancelar'):
+        return
+    _lembrar_dispensados(fila)
+    _aplicar_grupos(grupos, series_root, filmes_root)
+
+
+def _rever_dispensados(pasta, series_root, filmes_root):
+    """Nada novo, mas a pessoa deixou vídeos dessa pasta de fora antes: oferece rever.
+
+    Escolher a pasta de novo quase sempre quer dizer "agora eu quero" — por exemplo,
+    depois de o Ark ter reconhecido errado e a pessoa ter dito Não adicionar.
+    Devolve os grupos para os cartões, ou None (já explicou o porquê).
+    """
+    chaves = O.dispensados_chaves_em(pasta)
+    if not chaves:
+        _nada_novo(pasta)
+        return None
+    if not xbmcgui.Dialog().yesno(
+            'Ark', 'Você tinha deixado %d vídeo(s) dessa pasta de fora.[CR][CR]'
+                   'Quer ver de novo e decidir outra vez?' % len(chaves),
+            yeslabel='Ver de novo', nolabel='Deixar de fora'):
+        return None
+    O.ledger_esquecer_dispensa(chaves)
+    grupos = _montar_grupos(series_root, filmes_root, pasta=pasta)
+    if not grupos or not O.planos(grupos):
+        _nada_novo(pasta)
+        return None
+    return grupos
+
+
+def _nada_novo(pasta):
+    """Explica por que não há nada a adicionar."""
+    s = O.situacao_da_pasta(pasta)
+    if s['organizados'] and s['organizados'] + s['dispensados'] >= s['videos']:
+        xbmcgui.Dialog().ok('Ark', 'Os vídeos dessa pasta já foram organizados '
+                            '(%d de %d).[CR][CR]Eles já estão no catálogo.'
+                            % (s['organizados'], s['videos']))
+        return
+    xbmcgui.Dialog().ok('Ark', 'Tudo o que tem nessa pasta já está no catálogo.')
+
+
+def _lembrar_dispensados(fila):
+    origens = [it.origem for g in fila.dispensados() for it in g.itens]
+    if origens:
+        O.ledger_dispensar(origens)
+
+
+def list_dispensados():
+    """Não adicionados: escolher um traz de volta (o Ark volta a perguntar sobre ele)."""
+    while True:
+        dispensados = O.ledger_dispensados()
+        vivos = sorted(((k, v) for k, v in dispensados.items()
+                        if os.path.exists(v.get('src', ''))),
+                       key=lambda kv: C.natural_key(os.path.basename(kv[1]['src'])))
+        if not vivos:
+            xbmcgui.Dialog().ok('Ark', 'Nenhum vídeo marcado como "não adicionar".')
+            return
+        opcoes = ['Trazer todos de volta (%d)' % len(vivos)] +             ['%s  [COLOR 88FFFFFF]%s[/COLOR]' % (os.path.basename(v['src']),
+                                                  os.path.dirname(v['src']))
+             for _k, v in vivos]
+        escolha = xbmcgui.Dialog().select('Não adicionados — escolha para trazer de volta',
+                                          opcoes)
+        if escolha < 0:
+            return
+        if escolha == 0:
+            O.ledger_esquecer_dispensa([k for k, _v in vivos])
+            xbmcgui.Dialog().notification('Ark', 'Voltaram %d vídeo(s)' % len(vivos),
+                                          time=3000, sound=False)
+            return
+        O.ledger_esquecer_dispensa([vivos[escolha - 1][0]])
 
 
 def fetch_meta():
@@ -979,6 +1109,9 @@ def show_help():
     filmes_root = (filmes_root or 'C:\\Kodi\\Filmes').rstrip('/\\')
     txt = """[B]Como colocar séries e filmes novos[/B]
 
+[B]Jeito por pasta:[/B] aperte [B]Adicionar uma pasta[/B], escolha onde estão os vídeos e diga
+sim ou não para cada série/filme. Se a série já existe, entram só os episódios novos.
+
 [B]Jeito fácil:[/B] baixe normalmente para a pasta Downloads e aperte [B]Organizar Downloads[/B]
 na tela inicial. O Ark coloca cada vídeo na pasta certa e busca capa, fundo e sinopse.
 
@@ -996,7 +1129,7 @@ na tela inicial. O Ark coloca cada vídeo na pasta certa e busca capa, fundo e s
     xbmcgui.Dialog().textviewer('Ark - Como adicionar', txt)
 
 
-ROUTES = {'organize': organize_downloads, 'open_folder': open_folder, 'help': show_help, 'folders': choose_folders, 'rescrape': rescrape, 'themes': list_themes, 'theme': list_theme, 'continue': list_continue, 'update': update_info, 'recent': list_recent, 'play': play, 'forget': forget,
+ROUTES = {'organize': organize_downloads, 'add_folder': add_folder, 'dispensados': list_dispensados, 'open_folder': open_folder, 'help': show_help, 'folders': choose_folders, 'rescrape': rescrape, 'themes': list_themes, 'theme': list_theme, 'continue': list_continue, 'update': update_info, 'recent': list_recent, 'play': play, 'forget': forget,
           'monitor': choose_monitor, 'optimize': optimize_mkv,
           'fetch_meta': fetch_meta, 'open_unknown': open_unknown, 'test_model': test_model}
 

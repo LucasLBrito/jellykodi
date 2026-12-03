@@ -201,7 +201,9 @@ class Service(xbmc.Monitor):
         """
         if not C.setting_bool('auto_organize', True):
             return
-        if self.player.isPlaying() or xbmc.getCondVisibility('Library.IsScanning'):
+        if not O.deve_organizar_sozinho(self.player.isPlaying(),
+                                        xbmc.getCondVisibility('Library.IsScanning'),
+                                        bool(C.HOME.getProperty(O.OCUPADO))):
             return
         root = O.watch_root()
         if not root or not os.path.isdir(root):
@@ -240,8 +242,13 @@ class Service(xbmc.Monitor):
             self.org_sig = O.folder_signature(root)
             if duvidosos:
                 xbmcgui.Dialog().notification(
-                    'Ark', '%d pasta(s) para você conferir em Organizar' % len(duvidosos),
+                    'Ark', '%d pasta(s) para você conferir em Adicionar uma pasta' % len(duvidosos),
                     time=6000, sound=False)
+            return
+        if C.HOME.getProperty(O.OCUPADO):
+            # a pessoa abriu Organizar / Adicionar enquanto o plano era montado: deixa
+            # com ela e tenta de novo depois (org_sig=None refaz a espera de estabilidade)
+            self.org_sig = None
             return
         C.log('organizando sozinho: %d vídeo(s) em %s (%d para revisar)'
               % (len(plans), root, len(duvidosos)))

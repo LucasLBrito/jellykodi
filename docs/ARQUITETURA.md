@@ -61,6 +61,7 @@ nunca discordam sobre para onde um arquivo vai.
 | `jk_llm` | Cliente da IA local (API compatível com OpenAI), com teto de consultas e cache. |
 | `jk_net` | HTTP com tentativas, tempo limite e "castigo" para servidor que recusou. |
 | `jk_meta` | Biblioteca: configura as fontes e grava os ajustes de idioma dos buscadores direto na tabela `path` do banco. |
+| `jk_adicionar` | **Adicionar uma pasta**: o cartão (`WindowXMLDialog`) e a `Fila` de decisões Adicionar / Não adicionar / Voltar (lógica pura, testada). |
 | `jk_browser` | A tela **Organizar** (`WindowXMLDialog`): à esquerda o que achou, à direita para onde vai. |
 | `jk_dialog` | O botão flutuante "Pular abertura" / "Próximo episódio". |
 
@@ -115,7 +116,7 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-    T(["A cada 15 s"]) --> A{"Vídeo tocando<br/>ou biblioteca<br/>em varredura?"}
+    T(["A cada 15 s"]) --> A{"Vídeo tocando,<br/>biblioteca em varredura<br/>ou tela de adicionar aberta?"}
     A -- sim --> Fim([espera])
     A -- não --> B["Retrato barato do Downloads<br/>(quantos, tamanho, mais recente)"]
     B --> C{"Mudou desde<br/>a última vez?"}
@@ -124,7 +125,7 @@ flowchart TD
     E -- não --> Fim
     E -- sim --> F["plan_groups(): agrupa por série<br/>e calcula o destino"]
     F --> G{"Confiança alta e<br/>tipo conhecido?"}
-    G -- não --> R["Fila de revisão<br/>(tela Organizar)"]
+    G -- não --> R["Fica para conferir<br/>(Adicionar uma pasta)"]
     G -- sim --> H["Hardlink / cópia / mover<br/>+ legendas junto"]
     H --> I["organizacao-log.csv (desfazer)<br/>organizados.json (livro-razão)"]
     I --> J["Varre a biblioteca e<br/>recarrega as fileiras"]
@@ -133,7 +134,9 @@ flowchart TD
 **Ordem de confiança do planejador** (`plan_groups`):
 
 1. `S01E02` / `1x02` no nome do arquivo;
-2. `Nome - 02` (padrão de anime) — a temporada vem da pasta, se houver;
+2. `Nome - 02` (padrão de anime) — a temporada vem da pasta, se houver; também fansub antigo
+   `Nome_02_v2_[...]` e `[Grupo] Nome 02v2 [BD]` (só com `[grupo]` no começo, 2–3 dígitos e
+   sem ano, para não pegar `Oceans 11 (2001)` nem `Blade Runner 2049`);
 3. **maioria da pasta**: 2 ou mais arquivos já identificados como a mesma série puxam os
    ambíguos (`03.mkv`);
 4. **nome da pasta**: arquivo só com número usa a pasta de cima (`Naruto/01.mkv`) e reconhece
@@ -144,7 +147,40 @@ Travas: arquivo numa pasta que já virou série e sem ano é **extra** (fica ond
 impede `extras.mkv` de virar um filme); nunca se sobrescreve um destino que já existe; sem
 pista nenhuma, o arquivo vai para `_Nao_Identificado` com o nome original.
 
+Um título corrigido à mão (`apelidos` no `organizados.json`) vale mais que tudo isso: o
+próximo download com o mesmo nome já vai para a série certa, com confiança 1.0.
+
 Tudo isso é coberto por testes em [`tests/test_organize.py`](../tests/test_organize.py).
+
+## Fluxo: Adicionar uma pasta
+
+```mermaid
+flowchart TD
+    A(["Card Adicionar uma pasta"]) --> B["Escolhe a pasta"]
+    B --> C{"pasta_valida?"}
+    C -- não --> X(["Explica o porquê"])
+    C -- sim --> D["plan_groups + busca do título e da capa"]
+    D --> E{"Algo novo?"}
+    E -- não --> F{"Deixou vídeos<br/>de fora antes?"}
+    F -- sim --> G["Ver de novo?"] -- sim --> D
+    F -- não --> Y(["Já organizados /<br/>já no catálogo"])
+    E -- sim --> H["Um cartão por série/filme<br/>Adicionar · Não adicionar ·<br/>Corrigir título · Ver arquivos"]
+    H --> I["Confirmar"] --> J["Mesmo caminho do Organizar<br/>(hardlink / cópia / mover)"]
+```
+
+- Série que já existe: `continuacao()` acha a pasta pelo nome e só os episódios que faltam
+  ganham destino (nunca se sobrescreve).
+- **Não adicionar** grava em `dispensados` (chave = nome + tamanho, não o caminho: mover a
+  pasta não "esquece"). O card **Não adicionados** traz de volta.
+- **Corrigir título** num grupo não reconhecido: `definir_tipo()` transforma os vídeos em
+  episódios (número do nome ou ordem) ou filme; `juntar_mesma_pasta()` leva junto os outros
+  não reconhecidos da mesma subpasta (nunca do Downloads solto); `apelido_gravar()` lembra.
+- Trava: enquanto a tela roda, a propriedade `ark_ocupado` da tela inicial faz o organizador
+  automático esperar (`deve_organizar_sozinho()`), e ele confere de novo antes de mover.
+
+Testes: [`tests/test_adicionar.py`](../tests/test_adicionar.py),
+[`tests/test_corrigir_titulo.py`](../tests/test_corrigir_titulo.py) e os de
+`test_organize.py`.
 
 ## Decisões
 
@@ -168,10 +204,16 @@ cai para cópia sozinho: duplicar centenas de GB sem avisar seria pior do que fa
 
 **Livro-razão em vez de "o destino existe?".** Com hardlink, o vídeo nunca sai do Downloads.
 Se o Ark decidisse pelo disco, religaria um episódio que a pessoa apagou da biblioteca de
-propósito. O `organizados.json` lembra o que já foi feito.
+propósito. O `organizados.json` lembra o que já foi feito (`feitos`), o que a pessoa disse
+para deixar de fora (`dispensados`) e os títulos corrigidos à mão (`apelidos`).
 
 **O serviço nunca vai para a internet.** Sem ninguém na frente da tela, não há quem corrija
-um palpite errado. A pesquisa online só acontece na tela Organizar, que a pessoa abriu.
+um palpite errado. A pesquisa online só acontece numa tela que a pessoa abriu
+(Adicionar uma pasta ou Organizar).
+
+**Tela inicial com foco em adicionar.** A fileira **Adicionar** tem só *Adicionar uma pasta*
+e *Não adicionados*. As outras ações (`organize`, `folders`, `open_folder`, `fetch_meta`,
+`open_unknown`, `test_model`, `help`) continuam nas rotas do `plugin.py`, só sem card.
 
 **`state.json` nunca é sobrescrito se estiver ilegível.** Um `json.load` falhando seguido de
 um `save_state` gravava um estado vazio por cima e apagava todo o histórico. Hoje o arquivo
