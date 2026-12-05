@@ -546,3 +546,8 @@ def test_situacao_da_pasta(biblioteca, criar):
     O.ledger_dispensar([str(b)])
     s = O.situacao_da_pasta(str(biblioteca['Downloads'] / 'P'))
     assert s == {'videos': 3, 'organizados': 1, 'dispensados': 1}
+
+
+def test_sem_ajuste_o_padrao_e_copiar():
+    """O Lucas preferiu cópia de verdade: a biblioteca fica independente do Downloads."""
+    assert O.modo_atual() == 'copia'

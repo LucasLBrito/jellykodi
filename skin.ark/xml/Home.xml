@@ -384,8 +384,8 @@
 						<item>
 							<label>Não adicionados</label>
 							<label2>O que você disse para deixar de fora</label2>
-							<icon>jk/ic_folder.png</icon>
-							<thumb>jk/ic_folder.png</thumb>
+							<icon>jk/ic_dispensados.png</icon>
+							<thumb>jk/ic_dispensados.png</thumb>
 							<onclick>RunPlugin(plugin://plugin.video.ark/?action=dispensados)</onclick>
 						</item>
 					</content>

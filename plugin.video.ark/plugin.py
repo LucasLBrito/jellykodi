@@ -894,7 +894,7 @@ def add_folder():
         xbmcgui.Dialog().ok('Ark', 'Não achei vídeos nessa pasta.')
         return
     if not O.planos(grupos):
-        grupos = _rever_dispensados(pasta, series_root, filmes_root)
+        grupos = _rever_dispensados(pasta, series_root, filmes_root, grupos)
         if not grupos:
             return
 
@@ -917,7 +917,7 @@ def add_folder():
     _aplicar_grupos(grupos, series_root, filmes_root)
 
 
-def _rever_dispensados(pasta, series_root, filmes_root):
+def _rever_dispensados(pasta, series_root, filmes_root, grupos=None):
     """Nada novo, mas a pessoa deixou vídeos dessa pasta de fora antes: oferece rever.
 
     Escolher a pasta de novo quase sempre quer dizer "agora eu quero" — por exemplo,
@@ -926,7 +926,7 @@ def _rever_dispensados(pasta, series_root, filmes_root):
     """
     chaves = O.dispensados_chaves_em(pasta)
     if not chaves:
-        _nada_novo(pasta)
+        _nada_novo(pasta, grupos, series_root)
         return None
     if not xbmcgui.Dialog().yesno(
             'Ark', 'Você tinha deixado %d vídeo(s) dessa pasta de fora.[CR][CR]'
@@ -936,13 +936,20 @@ def _rever_dispensados(pasta, series_root, filmes_root):
     O.ledger_esquecer_dispensa(chaves)
     grupos = _montar_grupos(series_root, filmes_root, pasta=pasta)
     if not grupos or not O.planos(grupos):
-        _nada_novo(pasta)
+        _nada_novo(pasta, grupos, series_root)
         return None
     return grupos
 
 
-def _nada_novo(pasta):
+def _nada_novo(pasta, grupos=None, series_root=None):
     """Explica por que não há nada a adicionar."""
+    from resources.lib import jk_adicionar as A
+    repetidos = A.ja_existem(grupos or [], series_root) if series_root else []
+    if repetidos:
+        # outra versão de episódios que a série já tem: fica a que estava (regra do Ark)
+        xbmcgui.Dialog().ok('Ark', 'Nada novo para adicionar.[CR][CR]%s'
+                            % '[CR]'.join(repetidos[:5]))
+        return
     s = O.situacao_da_pasta(pasta)
     if s['organizados'] and s['organizados'] + s['dispensados'] >= s['videos']:
         xbmcgui.Dialog().ok('Ark', 'Os vídeos dessa pasta já foram organizados '
@@ -1035,6 +1042,7 @@ def fetch_meta():
             ids = achado.get('ids') or {}
             if ids.get('tmdb'):
                 feitos += 1 if M.nfo_ponteiro(alvo, ids['tmdb'], serie) else 0
+                M.baixar_arte(pasta, achado)
             else:
                 feitos += 1 if M.nfo_completo(alvo, achado, serie) else 0
                 M.baixar_arte(pasta, achado)

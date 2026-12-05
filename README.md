@@ -66,8 +66,9 @@ Downloads\Filme.Legal.2019.1080p.mkv          →   Filmes\Filme Legal (2019)\Fi
 
 - Arquivo ainda baixando não é tocado: ele espera o arquivo parar de crescer.
 - Nada é organizado enquanto você assiste.
-- Por padrão ele cria um **atalho** (*hardlink*): o download continua no `Downloads` e a
-  biblioteca não ocupa nenhum byte a mais. Dá para trocar por copiar ou mover nos ajustes.
+- Por padrão ele **copia**: a biblioteca fica com a própria cópia e o `Downloads` pode ser
+  apagado sem perder nada (gasta o dobro de espaço). Dá para trocar por atalho (*hardlink*,
+  não gasta espaço) ou mover nos ajustes.
 - O que ele não entende vai para `_Nao_Identificado`, com o nome original — nunca vira um
   "filme" errado. **Adicionar uma pasta** mostra o que ficou para você conferir.
 - Errou? O `Desfazer organizacao.bat` desfaz a última organização.
@@ -181,5 +182,7 @@ O Ark é software livre, **GPL-2.0-or-later**. A skin é derivada da **Estuary**
 (phil65, Ichabod Fletchman / Team Kodi) e mantém CC BY-SA 4.0 na arte e GPL-2.0 no código.
 O Setup distribui o [Kodi](https://kodi.tv) oficial (GPL-2.0-or-later). Os créditos completos
 estão em [NOTICE.md](NOTICE.md).
+
+Ícones: Uicons by [Flaticon](https://www.flaticon.com/uicons).
 
 Este produto usa a API do TMDb, mas não é endossado nem certificado pelo TMDb.

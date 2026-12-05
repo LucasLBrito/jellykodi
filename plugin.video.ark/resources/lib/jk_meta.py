@@ -376,8 +376,7 @@ def nfo_completo(caminho, dados, serie):
 def baixar_arte(pasta, dados):
     """poster.jpg e fanart.jpg na pasta, com os nomes que C.folder_art já procura.
 
-    Nunca sobrescreve: se já existe arte local, ou se o TMDb é a fonte (e portanto o
-    Kodi vai baixar a dele), não encostamos.
+    Nunca sobrescreve: se já existe arte local, não encostamos.
     """
     from resources.lib import jk_net as N
     if not C.setting_bool('meta_download_art', True):
@@ -428,7 +427,10 @@ def semear_metadados(grupos, progresso=None):
         if ids.get('tmdb'):
             if nfo_ponteiro(alvo, ids['tmdb'], serie):
                 feitos += 1
-            continue                      # o scraper do Kodi traz o resto em pt-BR
+            # o scraper do Kodi traz o resto em pt-BR; a capa local é para os cartões do
+            # Ark, que leem poster.jpg da pasta (como na Bakemonogatari)
+            baixar_arte(pasta, dados)
+            continue
         if ids.get('anilist') or dados.get('sinopse'):
             if nfo_completo(alvo, dados, serie):
                 feitos += 1

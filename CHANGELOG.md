@@ -2,12 +2,24 @@
 
 ## Próxima versão
 
+**Ícones novos, com cara de streaming.** Player, tela de informações, barra do Início e os
+cartões de Adicionar trocaram os ícones antigos da Estuary pelos UIcons do Flaticon (traço
+fino e cantos arredondados; play e pausa cheios). "Não adicionados" ganhou ícone próprio.
+
 **Adicionar uma pasta.** Na tela inicial, escolha uma pasta qualquer (Downloads, outro disco,
 pendrive). O Ark mostra um cartão por série ou filme, com capa e sinopse, e pergunta
 **"Adicionar ao catálogo?"**. No fim, um Confirmar só. Vale o jeito de transferir dos ajustes
-(atalho por padrão).
+(agora **copiar** por padrão: a biblioteca fica independente do Downloads).
 - **Série que já existe:** o cartão pergunta *"Adicionar à série X, que já existe?"* e entram
-  só os episódios novos, na mesma pasta (nada é duplicado).
+  só os episódios novos, na mesma pasta (nada é duplicado). A capa é a da própria série, e
+  o cartão diz por temporada quantos entram e quantos já tinha (*"Temporada 1: vai adicionar
+  12 episódios (6 a 11, 13 a 18). Já tem 5."*), ou que a temporada já está inteira.
+- **Outra versão de episódios que já existem** (ex.: os mesmos episódios em BD): fica a
+  versão que já estava e entram só os que faltam. O Ark agora diz quais ficaram de fora
+  (*"Bakemonogatari: episódios 2 a 15 já estão no catálogo"*), em vez de só "já está no
+  catálogo".
+- **Capa e fundo na pasta da série** (`poster.jpg`, `fanart.jpg`, `tvshow.nfo`), como na
+  Bakemonogatari, mesmo quando o TMDb identificou a série.
 - **Não adicionar** não apaga nada: o Ark só lembra e não pergunta de novo. O card
   **Não adicionados** traz de volta. Escolher a mesma pasta outra vez oferece **Ver de novo**,
   mesmo que a pasta tenha mudado de lugar.

@@ -33,7 +33,7 @@ LOG_HIST = 'organizacao-historico.csv'
 # Onde vai o que ninguém conseguiu identificar, ao lado de Séries e Filmes
 UNKNOWN_DIR = '_Nao_Identificado'
 
-# transfer_mode: 0 hardlink, 1 copiar, 2 mover
+# transfer_mode: 0 hardlink, 1 copiar (padrão), 2 mover
 MODOS = ('link', 'copia', 'move')
 
 # O que já foi organizado, para não refazer. Ver ledger_tem().
@@ -935,14 +935,14 @@ class VolumeDiferente(OSError):
 
 
 def modo_atual():
-    """O ajuste transfer_mode: 0 hardlink (padrão), 1 copiar, 2 mover."""
-    return MODOS[min(max(C.setting_int('transfer_mode', 0), 0), 2)]
+    """O ajuste transfer_mode: 0 hardlink, 1 copiar (padrão), 2 mover."""
+    return MODOS[min(max(C.setting_int('transfer_mode', 1), 0), 2)]
 
 
 def transferir(src, dst, modo):
     """Põe `src` em `dst` do jeito pedido; devolve o modo usado para o log.
 
-    'link' é o padrão: cria um hardlink, então o arquivo continua no Downloads (o
+    'link' (atalho): cria um hardlink, então o arquivo continua no Downloads (o
     torrent segue semeando) e a biblioteca não gasta um byte a mais — os dois nomes
     apontam para os mesmos bytes. No Windows isso exige NTFS e o **mesmo volume**, e
     não precisa de administrador (diferente de link simbólico).
