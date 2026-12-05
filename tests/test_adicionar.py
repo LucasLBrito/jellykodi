@@ -162,3 +162,18 @@ def test_capa_vem_da_biblioteca_do_kodi_quando_a_pasta_nao_tem(biblioteca, criar
             {'file': pasta + os.sep, 'art': {'poster': 'image://capa-do-kodi/'}}]}}
     monkeypatch.setattr(M, 'rpc', rpc)
     assert A.capa(g, str(biblioteca['Series'])) == 'image://capa-do-kodi/'
+
+
+# --- outra versão de episódios que já existem: fica a que já estava, entram só os faltantes
+def test_outra_versao_explica_quais_episodios_ja_existem(biblioteca, criar):
+    g = _owl(biblioteca, criar, range(2, 6), range(1, 6))
+    assert not O.planos([g])
+    assert A.ja_existem([g], str(biblioteca['Series'])) == [
+        'The Owl House: episódios 2 a 5 já estão no catálogo (fica a versão que já tinha).']
+
+
+def test_outra_versao_com_temporada_nova_so_adiciona_o_que_falta(biblioteca, criar):
+    g = _owl(biblioteca, criar, range(4, 9), range(1, 6))
+    assert sorted(it.episodio for it in g.itens if it.destino) == [6, 7, 8]
+    assert A.ja_existem([g], str(biblioteca['Series'])) == [
+        'The Owl House: episódios 4 e 5 já estão no catálogo (fica a versão que já tinha).']

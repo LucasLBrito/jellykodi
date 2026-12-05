@@ -177,6 +177,31 @@ def temporadas(g, series_root):
     return linhas
 
 
+def ja_existem(grupos, series_root):
+    """Episódios da pasta que ficam de fora porque a série já os tem (outra versão).
+
+    A regra é manter o que já está na biblioteca e trazer só os que faltam; esta é a
+    explicação, para "já está no catálogo" não parecer que o Ark ignorou a pasta.
+    """
+    linhas = []
+    for g in grupos:
+        if g.tipo not in ('serie', 'misto'):
+            continue
+        tem = _ja_no_catalogo(series_root, g.titulo)
+        repetidos = {}
+        for it in g.itens:
+            if (it.tipo == 'episodio' and not it.destino and it.episodio is not None
+                    and it.episodio in tem.get(it.temporada or 1, ())):
+                repetidos.setdefault(it.temporada or 1, set()).add(it.episodio)
+        for t in sorted(repetidos):
+            eps = repetidos[t]
+            nome = g.titulo if len(repetidos) == 1 else '%s, temporada %d' % (g.titulo, t)
+            linhas.append('%s: %s %s já %s no catálogo (fica a versão que já tinha).' % (
+                nome, 'episódio' if len(eps) == 1 else 'episódios', faixas(eps),
+                'está' if len(eps) == 1 else 'estão'))
+    return linhas
+
+
 def capa_da_biblioteca(pasta):
     """A capa que o Kodi já achou para a série nesta pasta (a pasta pode não ter poster.jpg)."""
     from resources.lib import jk_meta as M
@@ -290,7 +315,9 @@ class Cartao(xbmcgui.WindowXMLDialog):
         linhas = []
         por_temporada = temporadas(g, self.series_root)
         if por_temporada:
-            linhas += ['[COLOR FFFFCC66]%s[/COLOR]' % x for x in por_temporada] + ['']
+            linhas += ['[COLOR FFFFCC66]%s[/COLOR]' % x for x in por_temporada]
+            linhas += ['[COLOR 99FFFFFF]%s[/COLOR]' % x
+                       for x in ja_existem([g], self.series_root)] + ['']
         if vai and vai[0].destino and g.tipo != 'desconhecido':
             linhas.append('%s para: %s' % (MODO_VERBO.get(O.modo_atual(), 'Vai'),
                                             os.path.dirname(vai[0].destino)))

@@ -14,6 +14,10 @@ pendrive). O Ark mostra um cartão por série ou filme, com capa e sinopse, e pe
   só os episódios novos, na mesma pasta (nada é duplicado). A capa é a da própria série, e
   o cartão diz por temporada quantos entram e quantos já tinha (*"Temporada 1: vai adicionar
   12 episódios (6 a 11, 13 a 18). Já tem 5."*), ou que a temporada já está inteira.
+- **Outra versão de episódios que já existem** (ex.: os mesmos episódios em BD): fica a
+  versão que já estava e entram só os que faltam. O Ark agora diz quais ficaram de fora
+  (*"Bakemonogatari: episódios 2 a 15 já estão no catálogo"*), em vez de só "já está no
+  catálogo".
 - **Capa e fundo na pasta da série** (`poster.jpg`, `fanart.jpg`, `tvshow.nfo`), como na
   Bakemonogatari, mesmo quando o TMDb identificou a série.
 - **Não adicionar** não apaga nada: o Ark só lembra e não pergunta de novo. O card
