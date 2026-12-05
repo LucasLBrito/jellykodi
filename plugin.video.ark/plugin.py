@@ -1035,6 +1035,7 @@ def fetch_meta():
             ids = achado.get('ids') or {}
             if ids.get('tmdb'):
                 feitos += 1 if M.nfo_ponteiro(alvo, ids['tmdb'], serie) else 0
+                M.baixar_arte(pasta, achado)
             else:
                 feitos += 1 if M.nfo_completo(alvo, achado, serie) else 0
                 M.baixar_arte(pasta, achado)

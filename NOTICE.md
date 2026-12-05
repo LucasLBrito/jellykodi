@@ -25,6 +25,14 @@ A skin `skin.ark` é **derivada da Estuary**, de phil65 e Ichabod Fletchman (Tea
 Por ser derivada, a `skin.ark` continua sob as mesmas licenças. As fontes da skin mantêm as
 próprias licenças (veja `skin.ark/fonts/*license*`).
 
+## Ícones (UIcons, Flaticon)
+Os ícones do player, da tela de informações, da barra do Início e dos cartões do Ark
+(`skin.ark/media/osd/fullscreen/buttons`, `skin.ark/media/icons`, `skin.ark/media/jk/ic_*`)
+são **Uicons by [Flaticon](https://www.flaticon.com/uicons)**, usados sob a licença gratuita
+do Flaticon, que pede este crédito. Esses arquivos seguem a licença do Flaticon, não a
+CC BY-SA da Estuary. Eles são gerados por `instalador/arte/gerar_icones.py` a partir do pacote
+`@flaticon/flaticon-uicons` 3.3.1.
+
 ## Ark
 - `plugin.video.ark` (código próprio): GPL-2.0-or-later
 - `skin.ark`: CC BY-SA 4.0 (arte) + GPL-2.0 (código), herdadas da Estuary

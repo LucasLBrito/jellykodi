@@ -10,6 +10,7 @@ dentro de uma listagem de diretório, nada de multiselect.
 A decisão em si mora na classe `Fila`, que não depende do Kodi e tem testes próprios.
 """
 import os
+import re
 
 import xbmc
 import xbmcgui
@@ -34,6 +35,7 @@ BTN_ARQUIVOS = 554
 BTN_VOLTAR = 555
 LBL_RODAPE = 560
 
+MODO_VERBO = {'link': 'Vai', 'copia': 'Vai copiar', 'move': 'Vai mover'}
 TIPOS = {'serie': 'Série', 'misto': 'Série', 'filme': 'Filme', 'desconhecido': 'Não reconhecido'}
 
 
@@ -115,6 +117,97 @@ def texto_continuacao(existe, novos):
         tem, '' if tem == 1 else 's', 'o 1 novo' if novos == 1 else 'os %d novos' % novos)
 
 
+def faixas(numeros):
+    """[6, 7, 8, 13] -> '6 a 8, 13'; [3, 4] -> '3 e 4'."""
+    nums = sorted(set(numeros))
+    if len(nums) == 2 and nums[1] == nums[0] + 1:
+        return '%d e %d' % tuple(nums)
+    partes, ini = [], None
+    for i, n in enumerate(nums):
+        if ini is None:
+            ini = n
+        if i + 1 == len(nums) or nums[i + 1] != n + 1:
+            partes.append(str(n) if n == ini else '%d a %d' % (ini, n))
+            ini = None
+    return ', '.join(partes)
+
+
+_SXE = re.compile(r'[Ss](\d{1,3})[Ee](\d{1,4})')
+
+
+def _ja_no_catalogo(series_root, titulo):
+    """{temporada: {episódios}} do que a série já tem na biblioteca."""
+    existe = O.continuacao(series_root, titulo)
+    tem = {}
+    if not existe:
+        return tem
+    for caminho in O.find_videos(os.path.join(series_root, existe[0])):
+        m = _SXE.search(os.path.basename(caminho))
+        if m:
+            tem.setdefault(int(m.group(1)), set()).add(int(m.group(2)))
+    return tem
+
+
+def temporadas(g, series_root):
+    """Uma linha por temporada: quantos episódios entram e quantos a série já tem."""
+    if g.tipo not in ('serie', 'misto'):
+        return []
+    tem = _ja_no_catalogo(series_root, g.titulo)
+    novos, na_pasta = {}, set()
+    for it in g.itens:
+        if it.tipo != 'episodio' or it.temporada is None:
+            continue
+        na_pasta.add(it.temporada)
+        if it.destino and not getattr(g, 'pular', False):
+            novos.setdefault(it.temporada, []).append(it.episodio)
+    linhas = []
+    for t in sorted(na_pasta):
+        eps = [e for e in novos.get(t, []) if e is not None]
+        if not novos.get(t):
+            linhas.append('Temporada %d: já está inteira no catálogo.' % t)
+            continue
+        linha = 'Temporada %d: vai adicionar %d episódio%s' % (
+            t, len(novos[t]), '' if len(novos[t]) == 1 else 's')
+        if eps:
+            linha += ' (%s)' % faixas(eps)
+        linha += '.'
+        if tem.get(t):
+            linha += ' Já tem %d.' % len(tem[t])
+        linhas.append(linha)
+    return linhas
+
+
+def capa_da_biblioteca(pasta):
+    """A capa que o Kodi já achou para a série nesta pasta (a pasta pode não ter poster.jpg)."""
+    from resources.lib import jk_meta as M
+    alvo = os.path.normcase(os.path.normpath(pasta))
+    try:
+        shows = (M.rpc('VideoLibrary.GetTVShows', properties=['art', 'file'])
+                 .get('result') or {}).get('tvshows') or []
+    except Exception:  # noqa: BLE001 - sem biblioteca, segue sem capa
+        return ''
+    for s in shows:
+        if os.path.normcase(os.path.normpath(s.get('file') or '')) == alvo:
+            art = s.get('art') or {}
+            return art.get('poster') or art.get('thumb') or ''
+    return ''
+
+
+def capa(g, series_root):
+    """A capa da pasta da série, se ela já existe; senão a da busca; senão a do download."""
+    if g.tipo in ('serie', 'misto'):
+        existe = O.continuacao(series_root, g.titulo)
+        if existe:
+            local = C.folder_art(os.path.join(series_root, existe[0]) + os.sep).get('poster')
+            if local:
+                return local
+            do_kodi = capa_da_biblioteca(os.path.join(series_root, existe[0]))
+            if do_kodi:
+                return do_kodi
+    return (g.meta or {}).get('poster') or \
+        ((C.art_for(g.itens[0].origem) or {}).get('thumb') if g.itens else '') or ''
+
+
 def pergunta(existe, tipo, titulo):
     """A pergunta do cartão; deixa claro quando vai entrar numa série que já existe."""
     if tipo == 'desconhecido':
@@ -176,16 +269,16 @@ class Cartao(xbmcgui.WindowXMLDialog):
         partes.append(B.tamanho_legivel(B._bytes_do_grupo(g)))
         self._texto(LBL_SUBTITULO, '  ·  '.join(partes))
 
-        capa = (g.meta or {}).get('poster') or \
-            ((C.art_for(g.itens[0].origem) or {}).get('thumb') if g.itens else '') or ''
-        self.setProperty('ark_capa', capa)
+        imagem = capa(g, self.series_root)
+        self.setProperty('ark_capa', imagem)
         try:
-            self.getControl(IMG_CAPA).setImage(capa or 'DefaultFolder.png')
+            self.getControl(IMG_CAPA).setImage(imagem or 'DefaultFolder.png')
         except Exception:
             pass
 
         self._texto(TXT_INFO, '\n'.join(self._linhas(g, vai)))
-        existe = O.continuacao(self.series_root, g.titulo) if g.tipo in ('serie', 'misto')             else None
+        existe = (O.continuacao(self.series_root, g.titulo)
+                  if g.tipo in ('serie', 'misto') else None)
         self._texto(LBL_PERGUNTA, pergunta(existe, g.tipo, g.titulo))
         self._texto(LBL_RODAPE, 'Até agora: %s' % self.fila.resumo())
         try:
@@ -195,12 +288,12 @@ class Cartao(xbmcgui.WindowXMLDialog):
 
     def _linhas(self, g, vai):
         linhas = []
-        if g.tipo in ('serie', 'misto'):
-            continua = texto_continuacao(O.continuacao(self.series_root, g.titulo), len(vai))
-            if continua:
-                linhas += ['[COLOR FFFFCC66]%s[/COLOR]' % continua, '']
+        por_temporada = temporadas(g, self.series_root)
+        if por_temporada:
+            linhas += ['[COLOR FFFFCC66]%s[/COLOR]' % x for x in por_temporada] + ['']
         if vai and vai[0].destino and g.tipo != 'desconhecido':
-            linhas.append('Vai para: %s' % os.path.dirname(vai[0].destino))
+            linhas.append('%s para: %s' % (MODO_VERBO.get(O.modo_atual(), 'Vai'),
+                                            os.path.dirname(vai[0].destino)))
         linhas.append('Identificado %s' % B.FONTES.get(g.fonte, g.fonte))
         if g.titulo != g.titulo_bruto:
             linhas.append('No arquivo: %s' % g.titulo_bruto)

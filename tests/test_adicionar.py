@@ -92,3 +92,73 @@ def test_pergunta_do_cartao():
         'Adicionar à série "Bakemonogatari", que já existe?'
     assert A.pergunta(None, 'desconhecido', 'x') == \
         'Não sei o que é. Corrija o título ou deixe de fora.'
+
+
+# --- série que já existe: capa da pasta e contagem por temporada (caso The Owl House)
+import os  # noqa: E402
+
+from resources.lib import jk_common as C  # noqa: E402
+from resources.lib import jk_organize as O  # noqa: E402
+
+
+def _owl(biblioteca, criar, baixados, ja_tem):
+    criar(biblioteca['Series'], *['The Owl House/Season 01/The Owl House S01E%02d.mkv' % i
+                                  for i in ja_tem])
+    criar(biblioteca['Downloads'], *['The.Owl.House.S01E%02d.1080p.mkv' % i for i in baixados])
+    (g,) = O.plan_groups(str(biblioteca['Downloads']), str(biblioteca['Series']),
+                         str(biblioteca['Filmes']))
+    return g
+
+
+def test_faixas_de_episodios():
+    assert A.faixas([6, 7, 8, 9, 10, 11, 13, 14, 15]) == '6 a 11, 13 a 15'
+    assert A.faixas([5]) == '5'
+    assert A.faixas([3, 4]) == '3 e 4'
+
+
+def test_temporadas_mostra_quantos_vao_entrar_e_quantos_ja_tem(biblioteca, criar):
+    g = _owl(biblioteca, criar, list(range(1, 12)) + list(range(13, 19)), range(1, 6))
+    linhas = A.temporadas(g, str(biblioteca['Series']))
+    assert linhas == ['Temporada 1: vai adicionar 12 episódios (6 a 11, 13 a 18). '
+                      'Já tem 5.']
+
+
+def test_temporada_que_ja_esta_inteira(biblioteca, criar):
+    criar(biblioteca['Series'], *['Korra/Season 04/Korra S04E%02d.mkv' % i for i in range(1, 4)])
+    criar(biblioteca['Downloads'], *['Korra.S04E%02d.mkv' % i for i in range(1, 4)],
+          *['Korra.S05E%02d.mkv' % i for i in range(1, 3)])
+    (g,) = O.plan_groups(str(biblioteca['Downloads']), str(biblioteca['Series']),
+                         str(biblioteca['Filmes']))
+    assert A.temporadas(g, str(biblioteca['Series'])) == [
+        'Temporada 4: já está inteira no catálogo.',
+        'Temporada 5: vai adicionar 2 episódios (1 e 2).']
+
+
+def test_capa_da_serie_que_ja_existe_vem_da_pasta(biblioteca, criar):
+    g = _owl(biblioteca, criar, [6], range(1, 6))
+    criar(biblioteca['Series'], 'The Owl House/poster.jpg')
+    C._FOLDER_ART.clear()
+    g.meta = {'poster': 'http://capa-da-busca'}
+    assert A.capa(g, str(biblioteca['Series'])) == \
+        os.path.join(str(biblioteca['Series']), 'The Owl House', 'poster.jpg')
+
+
+def test_capa_sem_pasta_usa_a_da_busca(biblioteca, criar):
+    g = _owl(biblioteca, criar, [6], [])
+    g.meta = {'poster': 'http://capa-da-busca'}
+    assert A.capa(g, str(biblioteca['Series'])) == 'http://capa-da-busca'
+
+
+def test_capa_vem_da_biblioteca_do_kodi_quando_a_pasta_nao_tem(biblioteca, criar, monkeypatch):
+    """Caso real: o organizador automático pôs a série sem poster.jpg, mas o Kodi já achou a capa."""
+    from resources.lib import jk_meta as M
+    g = _owl(biblioteca, criar, [6], range(1, 6))
+    g.meta = {'poster': 'http://capa-da-busca'}
+    pasta = os.path.join(str(biblioteca['Series']), 'The Owl House')
+
+    def rpc(metodo, **_):
+        assert metodo == 'VideoLibrary.GetTVShows'
+        return {'result': {'tvshows': [
+            {'file': pasta + os.sep, 'art': {'poster': 'image://capa-do-kodi/'}}]}}
+    monkeypatch.setattr(M, 'rpc', rpc)
+    assert A.capa(g, str(biblioteca['Series'])) == 'image://capa-do-kodi/'
